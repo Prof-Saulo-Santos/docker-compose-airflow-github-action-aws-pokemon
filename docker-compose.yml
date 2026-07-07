@@ -1,0 +1,65 @@
+version: '3.8'
+
+x-airflow-common:
+  &airflow-common
+  build: .
+  user: "${AIRFLOW_UID:-50000}:0"
+  environment:
+    &airflow-common-env
+    AIRFLOW__CORE__EXECUTOR: LocalExecutor
+    AIRFLOW__DATABASE__SQL_ALCHEMY_CONN: postgresql+psycopg2://airflow:airflow@postgres/airflow
+    AIRFLOW__CORE__LOAD_EXAMPLES: 'false' # Nao carrega os exemplos do airflow
+    AIRFLOW_UID: ${AIRFLOW_UID:-50000}
+  volumes:
+    - ./airflow/dags:/opt/airflow/dags       # essa linha conecta a pasta dags do host com a pasta dags do container
+    - ./airflow/logs:/opt/airflow/logs       # essa linha conecta a pasta logs do host com a pasta logs do container
+    - ./airflow/plugins:/opt/airflow/plugins # essa linha conecta a pasta plugins do host com a pasta plugins do container
+    - ./scripts:/opt/airflow/scripts         # essa linha conecta a pasta scripts do host com a pasta scripts do container
+    - ./sql:/opt/airflow/sql                 # essa linha conecta a pasta sql do host com a pasta sql do container
+    - ./pokemon.txt:/opt/airflow/pokemon.txt # Mapeia o arquivo txt de entrada para dentro do Airflow
+  depends_on:
+    postgres: 
+      condition: service_healthy             # essa linha faz com que o airflow espere o postgres estar saudavel antes de iniciar
+
+services:
+  postgres:
+    image: postgres:15                       # essa linha baixa a imagem do postgres do docker hub
+    environment:
+      POSTGRES_USER: airflow
+      POSTGRES_PASSWORD: airflow
+      POSTGRES_DB: airflow
+    ports:
+      - "5432:5432"
+    healthcheck:
+      test: ["CMD", "pg_isready", "-U", "airflow"] 
+      interval: 10s
+      retries: 5
+      start_period: 5s
+
+  airflow-init:
+    <<: *airflow-common
+    command: version
+    environment:
+      <<: *airflow-common-env
+      _AIRFLOW_DB_UPGRADE: 'true'
+      _AIRFLOW_WWW_USER_CREATE: 'true'
+      _AIRFLOW_WWW_USER_USERNAME: admin # essa linha define o usuario do airflow
+      _AIRFLOW_WWW_USER_PASSWORD: admin # essa linha define a senha do airflow
+      
+  airflow-webserver:
+    <<: *airflow-common
+    command: webserver
+    ports:
+      - "8081:8080" # Porta 8081 para não dar conflito com outros serviços
+    healthcheck:
+      test: ["CMD", "curl", "--fail", "http://localhost:8080/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 5
+      start_period: 30s
+    restart: always
+
+  airflow-scheduler:
+    <<: *airflow-common
+    command: scheduler
+    restart: always

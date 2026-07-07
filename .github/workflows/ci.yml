@@ -1,0 +1,31 @@
+name: Pokemon Pipeline CI
+
+on:
+  push:
+    branches: [ "main" ]
+  pull_request:
+    branches: [ "main" ]
+
+jobs:
+  build-and-test:
+    runs-on: ubuntu-latest
+
+    steps:
+    - name: Checkout do Código
+      uses: actions/checkout@v4
+
+    - name: Configurar Python
+      uses: actions/setup-python@v5
+      with:
+        python-version: "3.13"
+
+    - name: Instalar o gerenciador uv
+      run: curl -LsSf https://astral.sh/uv/install.sh | sh
+
+    - name: Instalar dependências do projeto
+      run: uv sync
+
+    - name: Validar Sintaxe do Python (Lint básico)
+      run: |
+        uv run python -m py_compile scripts/extrair_pokemon.py
+        uv run python -m py_compile airflow/dags/dag_pokemon.py
